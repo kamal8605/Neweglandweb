@@ -254,7 +254,9 @@ export function NavBar() {
               )}
               <button ref={mobileCloseRef} type="button" onClick={() => setMobileOpen(false)} aria-label="Close menu" className="grid h-11 w-11 place-items-center -mr-3"><X size={22} /></button>
             </div>
-            <div className="flex-1 overflow-y-auto">
+            {/* The cart bar (z-30) stays under this drawer; the bottom padding keeps the last rows clear of the
+                device's home indicator (client report #29). */}
+            <div className="flex-1 overflow-y-auto pb-[max(1.5rem,env(safe-area-inset-bottom))]">
               {activeMobileGroup ? (
                 <>
                   <Link href={activeMobileGroup.href} onClick={() => setMobileOpen(false)} className="block border-b border-background/15 px-5 py-3.5 text-[15px] font-semibold text-background no-underline">Shop all {activeMobileGroup.label}</Link>
@@ -271,7 +273,8 @@ export function NavBar() {
                   ) : (
                     <Link key={group.label} href={group.href} onClick={() => setMobileOpen(false)} className="block border-b border-background/10 px-5 py-3.5 text-[15px] font-medium text-background no-underline transition-colors hover:bg-background/10">{group.label}</Link>
                   ))}
-                  <Link href="/brands" onClick={() => setMobileOpen(false)} className="flex items-center justify-between border-b border-background/10 px-5 py-3.5 text-[15px] font-medium text-background no-underline transition-colors hover:bg-background/10">Shop by Brand<ChevronRight size={17} aria-hidden="true" className="text-background/50" /></Link>
+                  {/* A plain link: chevrons mark only the rows that open a sub-menu (client report #30). */}
+                  <Link href="/brands" onClick={() => setMobileOpen(false)} className="block border-b border-background/10 px-5 py-3.5 text-[15px] font-medium text-background no-underline transition-colors hover:bg-background/10">Shop by Brand</Link>
                   {site.sale_label && <Link href={saleHref} onClick={() => setMobileOpen(false)} className="block border-b border-background/10 px-5 py-3.5 text-[15px] font-semibold text-blue-400 no-underline transition-colors hover:bg-background/10">{site.sale_label}</Link>}
                   <Link href="/shop" onClick={() => setMobileOpen(false)} className="block px-5 py-3.5 text-[15px] font-medium text-background no-underline transition-colors hover:bg-background/10">Shop all products</Link>
                 </>

@@ -3,18 +3,22 @@
 import { use, useState, Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Heart, GitCompare, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useProduct } from "@/hooks/useProducts";
 import { imageVariant, type ImageVariants } from "@/lib/imageVariants";
 import { type Product } from "@/hooks/useProducts";
 import { useCart } from "@/context/CartContext";
-import { useAuth } from "@/context/AuthContext";
 import { useCanViewSku } from "@/hooks/useCanViewSku";
 import { Breadcrumb } from "@/components/shared/Breadcrumb";
 import { PriceGate } from "@/components/shared/PriceGate";
 import { StockDot } from "@/components/shared/StockDot";
 import { CartBar } from "@/components/shared/CartBar";
-import { useToggleWishlist, useWishlistIds } from "@/hooks/useWishlist";
+import { NoImage } from "@/components/shared/NoImage";
+import { ProductActions } from "@/components/product/ProductActions";
+import { MoreFromBrand } from "@/components/product/MoreFromBrand";
+import { useToast } from "@/components/shared/Toast";
+import { addedMessage, confirmCartChange } from "@/lib/cartFeedback";
+import { MAX_CART_QUANTITY } from "@/lib/cart";
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -22,19 +26,9 @@ interface Props {
 
 // ─── Image Gallery ────────────────────────────────────────────────────────────
 
+/** No photo: the store's one "no image" picture (client report #19). */
 function ImagePlaceholder() {
-  return (
-    <div
-      className="w-full h-full flex items-center justify-center"
-      style={{
-        background: "repeating-linear-gradient(135deg, var(--muted) 0 14px, var(--border) 14px 28px)",
-      }}
-    >
-      <span className="text-[10px] font-medium tracking-[0.08em] uppercase text-muted-foreground">
-        No image
-      </span>
-    </div>
-  );
+  return <NoImage />;
 }
 
 function ImageGallery({ images, name }: { images: { url: string; is_primary: boolean; variants?: ImageVariants | null }[]; name: string }) {
@@ -140,16 +134,21 @@ function QtyStepper({
   value,
   onChange,
   disabled,
+  min = 0,
+  max,
 }: {
   value: number;
   onChange: (n: number) => void;
   disabled?: boolean;
+  min?: number;
+  max?: number;
 }) {
   return (
     <div className="inline-flex items-center overflow-hidden rounded-md border border-input bg-background shadow-xs">
       <button
-        onClick={() => onChange(Math.max(0, value - 1))}
-        disabled={disabled || value <= 0}
+        type="button"
+        onClick={() => onChange(Math.max(min, value - 1))}
+        disabled={disabled || value <= min}
         aria-label="Decrease quantity"
         className="w-8 h-8 flex items-center justify-center text-[14px] text-foreground hover:bg-muted transition-colors disabled:opacity-30"
       >
@@ -159,8 +158,9 @@ function QtyStepper({
         {value}
       </span>
       <button
+        type="button"
         onClick={() => onChange(value + 1)}
-        disabled={disabled}
+        disabled={disabled || (max !== undefined && value >= max)}
         aria-label="Increase quantity"
         className="w-8 h-8 flex items-center justify-center text-[14px] text-foreground hover:bg-muted transition-colors disabled:opacity-30"
       >
@@ -172,39 +172,68 @@ function QtyStepper({
 
 // ─── Simple Product Panel ────────────────────────────────────────────────────
 
+/** The price a buyer pays per unit, as a number (never parsed from formatted text); null when not visible. */
+function unitPrice(product: Product): number | null {
+  if (!product.prices_visible) return null;
+  const price = product.on_sale && product.sale_price !== null ? product.sale_price : product.current_price;
+  return price !== null && Number.isFinite(price) && price > 0 ? price : null;
+}
+
+const money = (value: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value);
+
 function SimpleAddToCart({ product }: { product: Product }) {
-  const [qty, setQty] = useState(0);
+  // Starts at 1 so "Add to cart" works on the first click (client report #18: it started at 0 and did nothing).
+  const [qty, setQty] = useState(1);
+  const [adding, setAdding] = useState(false);
   const { addItem } = useCart();
+  const toast = useToast();
 
-  const price = product.current_price ?? product.sale_price ?? 0;
+  const price = unitPrice(product);
+  const max = product.stock_quantity !== null && product.stock_quantity > 0 ? Math.min(product.stock_quantity, MAX_CART_QUANTITY) : MAX_CART_QUANTITY;
 
-  const handleAdd = () => {
-    if (qty === 0) return;
-    addItem(
+  const handleAdd = async () => {
+    if (qty < 1 || adding) return;
+    setAdding(true);
+    const result = await addItem(
       {
         product_id: product.id,
         name: product.name,
         sku: product.sku,
         image: product.image,
-        price,
+        price: price ?? product.current_price ?? product.sale_price ?? 0,
         parent_id: product.parent_id,
         parent_name: null,
       },
       qty
     );
-    setQty(0);
+    setAdding(false);
+    // Toast feedback (client report #20).
+    confirmCartChange(toast, result, `${qty} × ${product.name} added to your cart.`);
+    if (result.ok) setQty(1);
   };
 
   return (
-    <div className="flex items-center gap-3 mt-4">
-      <QtyStepper value={qty} onChange={setQty} disabled={!product.in_stock} />
-      <button
-        onClick={handleAdd}
-        disabled={qty === 0 || !product.in_stock}
-        className="flex-1 rounded-md bg-primary px-6 py-2 text-[11px] font-medium tracking-[0.08em] uppercase text-primary-foreground shadow-xs hover:bg-primary/90 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-      >
-        {!product.in_stock ? "Out of stock" : "Add to cart"}
-      </button>
+    <div className="mt-4">
+      <div className="flex items-center gap-3">
+        <QtyStepper value={qty} onChange={(n) => setQty(Math.min(max, Math.max(1, n)))} min={1} max={max} disabled={!product.in_stock} />
+        <button
+          type="button"
+          onClick={() => void handleAdd()}
+          disabled={qty < 1 || !product.in_stock || adding}
+          aria-busy={adding || undefined}
+          title={product.in_stock ? "Add to Cart" : "This product is out of stock"}
+          className="flex-1 rounded-md bg-primary px-6 py-2 text-[11px] font-medium tracking-[0.08em] uppercase text-primary-foreground shadow-xs hover:bg-primary/90 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          {!product.in_stock ? "Out of stock" : adding ? "Adding…" : "Add to cart"}
+        </button>
+      </div>
+      {/* Subtotal for the chosen quantity (client report #21); only when this buyer can see prices. */}
+      {price !== null && product.in_stock && (
+        <p className="mt-2 flex items-baseline justify-between text-[12.5px] text-muted-foreground" aria-live="polite">
+          <span>Subtotal · {qty} × {money(price)}</span>
+          <span className="text-[15px] font-semibold text-foreground">{money(price * qty)}</span>
+        </p>
+      )}
     </div>
   );
 }
@@ -216,30 +245,40 @@ function GroupedVariantTable({ product }: { product: Product }) {
   const [qtys, setQtys] = useState<Record<number, number>>({});
   const showSku = useCanViewSku();
   const { addItem } = useCart();
+  const [adding, setAdding] = useState(false);
+  const toast = useToast();
 
   const setQty = (id: number, qty: number) =>
     setQtys((prev) => ({ ...prev, [id]: qty }));
 
   const selectedCount = Object.values(qtys).filter((q) => q > 0).length;
 
-  const handleAddAll = () => {
-    children.forEach((child) => {
-      const qty = qtys[child.id] ?? 0;
-      if (qty === 0) return;
-      const price = child.current_price ?? child.sale_price ?? 0;
-      addItem(
-        {
-          product_id: child.id,
-          name: child.name,
-          sku: child.sku,
-          image: child.image ?? product.image,
-          price,
-          parent_id: product.id,
-          parent_name: product.name,
-        },
-        qty
-      );
-    });
+  const handleAddAll = async () => {
+    const chosen = children.filter((child) => (qtys[child.id] ?? 0) > 0);
+    if (chosen.length === 0 || adding) return;
+    setAdding(true);
+    const results = await Promise.all(
+      chosen.map((child) =>
+        addItem(
+          {
+            product_id: child.id,
+            name: child.name,
+            sku: child.sku,
+            image: child.image ?? product.image,
+            price: child.current_price ?? child.sale_price ?? 0,
+            parent_id: product.id,
+            parent_name: product.name,
+          },
+          qtys[child.id]
+        )
+      )
+    );
+    setAdding(false);
+    // Toast feedback (client report #20).
+    const failed = results.find((result) => !result.ok);
+    const added = chosen.filter((_, index) => results[index].ok).map((child) => child.name);
+    if (added.length > 0) confirmCartChange(toast, { ok: true, notices: results.flatMap((result) => result.notices ?? []) }, addedMessage(added));
+    if (failed) confirmCartChange(toast, failed, "");
     setQtys({});
   };
 
@@ -277,8 +316,8 @@ function GroupedVariantTable({ product }: { product: Product }) {
                 <tr key={child.id} className="hover:bg-muted/40 transition-colors">
                   <td className={TD}>
                     <div className="flex items-center gap-2">
-                      {(child.image ?? product.image) ? (
-                        <div className="w-8 h-8 relative shrink-0 overflow-hidden rounded-md border border-border bg-muted">
+                      <div className="w-8 h-8 relative shrink-0 overflow-hidden rounded-md border border-border bg-muted">
+                        {(child.image ?? product.image) ? (
                           <Image
                             src={(child.image ? imageVariant(child.image, child.image_variants, 64) : imageVariant(product.image, product.image_variants, 64))!}
                             alt={child.name}
@@ -286,8 +325,10 @@ function GroupedVariantTable({ product }: { product: Product }) {
                             sizes="32px"
                             className="object-contain"
                           />
-                        </div>
-                      ) : null}
+                        ) : (
+                          <NoImage compact />
+                        )}
+                      </div>
                       <span className="text-foreground">{child.name}</span>
                     </div>
                   </td>
@@ -324,8 +365,11 @@ function GroupedVariantTable({ product }: { product: Product }) {
           {selectedCount} variant{selectedCount !== 1 ? "s" : ""} selected
         </span>
         <button
-          onClick={handleAddAll}
-          disabled={selectedCount === 0}
+          type="button"
+          onClick={() => void handleAddAll()}
+          disabled={selectedCount === 0 || adding}
+          aria-busy={adding || undefined}
+          title={selectedCount === 0 ? "Choose a quantity for at least one variant" : "Add the selected variants to your cart"}
           className="rounded-md bg-primary px-6 py-2 text-[11px] font-medium tracking-[0.08em] uppercase text-primary-foreground shadow-xs hover:bg-primary/90 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
         >
           Add to cart ({selectedCount})
@@ -369,17 +413,7 @@ function SpecStrip({ attributes }: { attributes?: Record<string, string> }) {
 
 function ProductDetail({ id }: { id: string }) {
   const { data: product, isLoading, isError } = useProduct(id);
-  const { isAuthenticated } = useAuth();
   const showSku = useCanViewSku();
-  // Server-backed wishlist shared with every device (state comes from the account, not this page).
-  const wishlistIds = useWishlistIds();
-  const toggleWishlistItem = useToggleWishlist();
-  const wishlisted = wishlistIds.has(Number(id));
-  const toggleWishlist = () => {
-    if (!product) return;
-    void toggleWishlistItem(product.id, { name: product.name, sku: product.sku, image: product.image, in_stock: product.in_stock })
-      .catch(() => undefined); // the hook already restored the previous state
-  };
 
   if (isLoading) {
     return (
@@ -450,6 +484,24 @@ function ProductDetail({ id }: { id: string }) {
             {product.name}
           </h1>
 
+          {/* Category (and sub-category), client report #9: the breadcrumb is cut short on phones. */}
+          {product.category && (
+            <div data-product-category className="mt-2 text-[12px] text-muted-foreground">
+              Category ·{" "}
+              <Link href={`/category/${product.category.id}`} className="text-foreground underline-offset-2 hover:text-primary hover:underline">
+                {product.category.name}
+              </Link>
+              {product.sub_category && (
+                <>
+                  {" › "}
+                  <Link href={`/category/${product.category.id}?sub_cat=${product.sub_category.id}`} className="text-foreground underline-offset-2 hover:text-primary hover:underline">
+                    {product.sub_category.name}
+                  </Link>
+                </>
+              )}
+            </div>
+          )}
+
           {/* SKU (approved customers only) */}
           {showSku && product.sku && (
             <div className="text-[10.5px] font-medium tracking-[0.08em] text-muted-foreground uppercase mt-2">
@@ -484,24 +536,8 @@ function ProductDetail({ id }: { id: string }) {
           {/* Simple product: qty + add to cart */}
           {product.type === "simple" && <SimpleAddToCart product={product} />}
 
-          {/* Actions */}
-          <div className="mt-5 flex items-center gap-4 pt-4 border-t border-border">
-            <button
-              onClick={() => { if (isAuthenticated) toggleWishlist(); }}
-              aria-pressed={wishlisted}
-              title={isAuthenticated ? (wishlisted ? "Remove from wishlist" : "Add to wishlist") : "Sign in to wishlist"}
-              className={`flex min-h-10 lg:min-h-0 items-center gap-1.5 text-[10.5px] font-medium tracking-[0.06em] uppercase transition-colors disabled:opacity-50 ${
-                wishlisted ? "text-destructive" : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <Heart size={13} fill={wishlisted ? "currentColor" : "none"} />
-              {wishlisted ? "Wishlisted" : "Wishlist"}
-            </button>
-            <button className="flex min-h-10 lg:min-h-0 items-center gap-1.5 text-[10.5px] font-medium tracking-[0.06em] uppercase text-muted-foreground hover:text-foreground transition-colors">
-              <GitCompare size={13} />
-              Compare
-            </button>
-          </div>
+          {/* Wishlist and Compare (client report #8): guests are sent to sign in and the action finishes after. */}
+          <ProductActions product={product} />
         </div>
       </div>
 
@@ -514,6 +550,9 @@ function ProductDetail({ id }: { id: string }) {
 
       {/* Spec strip */}
       <SpecStrip attributes={product.attributes} />
+
+      {/* Other products of the same brand (client report #9) */}
+      <MoreFromBrand product={product} />
 
       {/* CartBar for simple products */}
       {product.type === "simple" && <CartBar />}

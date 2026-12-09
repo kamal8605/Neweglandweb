@@ -5,15 +5,18 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import dynamic from "next/dynamic";
 import Image, { getImageProps } from "next/image";
 import Link from "next/link";
-import { ArrowRight, ChevronLeft, ChevronRight, Lock, Package, Send, ShoppingCart } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Lock, Send, ShoppingCart } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { useProducts, type Product } from "@/hooks/useProducts";
 import { imageVariant } from "@/lib/imageVariants";
 import { useSiteConfig, type HomepageItem, type HomepageSection } from "@/context/SiteConfigContext";
 import { MobileAppButton } from "@/components/layout/AppDownload";
-import { BackToTop } from "@/components/layout/BackToTop";
 import api from "@/lib/axios";
+import { NoImage } from "@/components/shared/NoImage";
+import { useDragScroll } from "@/hooks/useDragScroll";
+import { useToast } from "@/components/shared/Toast";
+import { confirmCartChange } from "@/lib/cartFeedback";
 import { productRowBadge } from "@/lib/homepage";
 import { subscribeToNewsletter, type NewsletterResult } from "@/lib/newsletter";
 
@@ -198,6 +201,8 @@ function CategoryGrid({ section }: { section: HomepageSection }) {
   const headingImage = section.items.find((item) => item.kind === "heading")?.desktop_image_url;
   const categories = section.items.filter(hasImage).filter((item) => item.kind === "content").map((item) => ({ key: String(item.id), name: item.title || item.alt_text, alt: item.alt_text, image: item.desktop_image_url, href: item.link_url }));
   const trackRef = useRef<HTMLDivElement>(null);
+  // Click-and-drag with a mouse (client report #28); touch keeps native swiping.
+  const dragTrackRef = useDragScroll(trackRef);
   const [active, setActive] = useState(0);
   const reducedMotion = usePrefersReducedMotion();
   const scrollToPhysicalIndex = useCallback((index: number, behavior: ScrollBehavior = "smooth") => {
@@ -238,7 +243,7 @@ function CategoryGrid({ section }: { section: HomepageSection }) {
             <button type="button" onClick={() => move(1)} aria-label="Next categories" className={`${ARROW_CLASS} absolute -right-3 top-1/2 z-10 hidden -translate-y-1/2 md:grid xl:-right-5`}><ChevronRight size={22} /></button>
           </>
         )}
-        <div ref={trackRef} className="category-track flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth py-1 motion-reduce:scroll-auto">
+        <div ref={dragTrackRef} className="category-track flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth py-1 motion-reduce:scroll-auto">
           {categories.map((category) => {
             const image = <div className="relative aspect-square overflow-hidden rounded-md bg-muted"><Image src={category.image} alt={category.alt} fill sizes="(max-width: 767px) 50vw, (max-width: 1023px) 25vw, (max-width: 1279px) 20vw, 200px" className="object-cover transition duration-300 group-hover:scale-105 motion-reduce:transition-none" /></div>;
             const className = "group w-[calc((100%-12px)/2)] shrink-0 snap-start rounded-lg border border-border bg-card p-2 no-underline shadow-sm transition hover:border-primary/40 hover:shadow-md sm:w-[calc((100%-24px)/3)] md:w-[calc((100%-36px)/4)] lg:w-[calc((100%-60px)/6)] xl:w-[calc((100%-72px)/7)]";
@@ -303,10 +308,8 @@ function ProductImage({ src }: { src: string | null }) {
   }
   if (!src || failed) {
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-muted/60 text-muted-foreground">
-        <Package size={30} strokeWidth={1.5} aria-hidden="true" />
-        <span className="text-[11px] font-medium">Image not available</span>
-      </div>
+      // The store's one "no image" picture (client report #19).
+      <NoImage />
     );
   }
   return <Image key={attempt} src={src} alt="" fill sizes="(max-width: 639px) 45vw, (max-width: 767px) 32vw, (max-width: 1023px) 24vw, (max-width: 1279px) 19vw, 230px" onError={handleError} className="object-contain p-3 transition duration-300 group-hover:scale-[1.03] motion-reduce:transition-none" />;
@@ -315,6 +318,7 @@ function ProductImage({ src }: { src: string | null }) {
 function ProductCard({ product, badge }: { product: Product; badge?: string }) {
   const { isAuthenticated, isApproved } = useAuth();
   const { addItem } = useCart();
+  const toast = useToast();
   const image = product.image ?? product.images?.find((item) => item.is_primary)?.url;
   const imageSrc = image ? imageVariant(image, product.image ? product.image_variants : null, 512) ?? null : null;
   const price = product.current_price ?? product.sale_price ?? product.regular_price;
@@ -322,9 +326,11 @@ function ProductCard({ product, badge }: { product: Product; badge?: string }) {
   const canAdd = canShowPrice && price > 0 && product.type === "simple" && product.in_stock;
   const href = `/product/${product.id}`;
   const label = product.brand?.name ?? product.category?.name;
-  function addToCart() {
+  async function addToCart() {
     if (!canAdd || price === null) return;
-    addItem({ product_id: product.id, name: product.name, sku: product.sku, image: image ?? null, price, parent_id: product.parent_id }, 1);
+    // Confirmed with a toast (client reports #18, #20): the card used to add silently.
+    const result = await addItem({ product_id: product.id, name: product.name, sku: product.sku, image: image ?? null, price, parent_id: product.parent_id }, 1);
+    confirmCartChange(toast, result, `${product.name} added to your cart.`);
   }
   return (
     <article className="group relative flex h-full flex-col overflow-hidden rounded-lg border border-border bg-card shadow-sm transition hover:border-primary/40 hover:shadow-md">
@@ -360,8 +366,8 @@ function ProductCard({ product, badge }: { product: Product; badge?: string }) {
                 <span className="mt-0.5 truncate text-lg font-semibold leading-tight tabular-nums text-foreground">{money(price)}</span>
               </span>
               {canAdd
-                ? <button type="button" onClick={addToCart} aria-label={`Add ${product.name} to cart`} className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground shadow-sm transition hover:bg-primary/90"><ShoppingCart size={19} /></button>
-                : <Link href={href} aria-label={`View ${product.name}`} className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground no-underline transition hover:bg-primary hover:text-primary-foreground"><ArrowRight size={19} /></Link>}
+                ? <button type="button" onClick={() => void addToCart()} aria-label={`Add ${product.name} to cart`} title="Add to Cart" className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground shadow-sm transition hover:bg-primary/90"><ShoppingCart size={19} /></button>
+                : <Link href={href} aria-label={product.type === "grouped" ? `Select options for ${product.name}` : `View ${product.name}`} title={product.type === "grouped" ? "Select Options" : "View product"} className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground no-underline transition hover:bg-primary hover:text-primary-foreground"><ArrowRight size={19} /></Link>}
             </div>
           )}
         </div>
@@ -384,6 +390,8 @@ function ProductSection({ section, products, status, expected, onRetry }: { sect
   const promos = section.items.filter(hasImage).filter((item) => item.kind === "content");
   const badge = productRowBadge(section) ?? undefined;
   const trackRef = useRef<HTMLUListElement>(null);
+  // Click-and-drag with a mouse (client report #28); touch keeps native swiping.
+  const dragTrackRef = useDragScroll(trackRef);
   const [atStart, setAtStart] = useState(true);
   const [atEnd, setAtEnd] = useState(true);
   const reducedMotion = usePrefersReducedMotion();
@@ -414,7 +422,7 @@ function ProductSection({ section, products, status, expected, onRetry }: { sect
           {/* Only while the row actually scrolls (below lg); the desktop grid has nothing to page through. */}
           {!atStart && <button type="button" onClick={() => page(-1)} aria-label={`Previous ${section.title} products`} className={`${ARROW_CLASS} absolute -left-3 top-[30%] z-10 hidden -translate-y-1/2 md:grid lg:hidden`}><ChevronLeft size={22} /></button>}
           {!atEnd && <button type="button" onClick={() => page(1)} aria-label={`More ${section.title} products`} className={`${ARROW_CLASS} absolute -right-3 top-[30%] z-10 hidden -translate-y-1/2 md:grid lg:hidden`}><ChevronRight size={22} /></button>}
-          <ul ref={trackRef} onScroll={updateEdges} data-scroll-track className={ROW_TRACK}>
+          <ul ref={dragTrackRef} onScroll={updateEdges} data-scroll-track className={ROW_TRACK}>
             {status === "ready" && products.map((product) => <li key={`${section.id}-${product.id}`} className="snap-start"><ProductCard product={product} badge={badge} /></li>)}
             {/* Card-sized placeholders while the products load, so the sections below don't jump. */}
             {status === "loading" && Array.from({ length: expected }, (_, index) => <li key={index} aria-hidden="true" className="aspect-[5/8] animate-pulse rounded-lg border border-border bg-muted" />)}
@@ -550,7 +558,7 @@ function NewsletterSection({ title, placeholder, buttonText }: { title?: string;
             <h2 id="newsletter-heading" className="text-base font-bold md:text-lg">{title}</h2>
           </div>
           <div className="w-full max-w-2xl">
-            <form className="relative flex min-h-12 w-full overflow-hidden rounded-lg border border-input bg-card shadow-sm transition focus-within:border-primary focus-within:ring-3 focus-within:ring-ring/30" onSubmit={submit}>
+            <form data-newsletter-form className="relative flex min-h-12 w-full overflow-hidden rounded-lg border border-input bg-card shadow-sm transition focus-within:border-primary focus-within:ring-3 focus-within:ring-ring/30" onSubmit={submit}>
               <label htmlFor="newsletter-email" className="sr-only">Email address</label>
               <input id="newsletter-email" name="email" type="email" required maxLength={255} autoComplete="email" placeholder={placeholder} className="min-w-0 flex-1 bg-card px-4 py-3 text-base text-foreground outline-none placeholder:text-muted-foreground sm:px-5" />
               {/* Honeypot: hidden from people, often filled in by bots. */}
@@ -609,7 +617,6 @@ export default function HomePage() {
       {site.newsletter_enabled && <NewsletterSection title={site.newsletter_title} placeholder={site.newsletter_placeholder} buttonText={site.newsletter_button_text} />}
       {/* Homepage only: other pages (product detail) have their own fixed bottom bar. */}
       <MobileAppButton />
-      <BackToTop />
     </div>
   );
 }

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Mail, Minus, Phone, Plus } from "lucide-react";
 import { useSiteConfig } from "@/context/SiteConfigContext";
 import { Logo } from "./Logo";
+import { formatPhone } from "@/lib/phone";
 
 /**
  * Footer column.
@@ -53,6 +54,8 @@ export function Footer() {
   const [legalOpen, setLegalOpen] = useState(false);
   const columns = site.footer_columns ?? [];
   const hours = site.business_hours ?? [];
+  // With its country code (client report #11): "+1 617-548-6419", tel:+16175486419.
+  const phone = formatPhone(site.phone, site.address);
 
   function splitHours(value: string) {
     const separator = value.indexOf(":");
@@ -74,10 +77,10 @@ export function Footer() {
               {site.site_name && <h3 className="font-heading text-lg font-semibold leading-tight">{site.site_name}</h3>}
               <address className="mt-3 space-y-1 text-sm not-italic leading-6 text-background/75 md:mt-4 xl:space-y-1.5">
                 {site.address && <p className="whitespace-pre-line">{site.address}</p>}
-                {site.phone && (
-                  <a href={`tel:${site.phone.replace(/[^+\d]/g, "")}`} className="flex min-h-11 items-center gap-2.5 transition-colors hover:text-blue-300 xl:min-h-0">
+                {phone && (
+                  <a href={phone.href} className="flex min-h-11 items-center gap-2.5 transition-colors hover:text-blue-300 xl:min-h-0">
                     <Phone size={15} className="shrink-0 text-blue-400" aria-hidden="true" />
-                    {site.phone}
+                    {phone.display}
                   </a>
                 )}
                 {site.email && (

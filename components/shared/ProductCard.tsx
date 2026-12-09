@@ -7,6 +7,7 @@ import { StockDot } from "./StockDot";
 import { PriceGate } from "./PriceGate";
 import { type Product } from "@/hooks/useProducts";
 import { imageVariant } from "@/lib/imageVariants";
+import { NoImage } from "@/components/shared/NoImage";
 
 export type ProductCardData = Pick<
   Product,
@@ -21,16 +22,9 @@ interface ProductCardProps {
   wishlisted?: boolean;
 }
 
+/** No photo: the store's one "no image" picture (client report #19). */
 function ImagePlaceholder() {
-  return (
-    <div
-      className="w-full h-full"
-      style={{
-        background:
-          "repeating-linear-gradient(135deg, var(--muted) 0 14px, var(--border) 14px 28px)",
-      }}
-    />
-  );
+  return <NoImage />;
 }
 
 export function ProductCard({ product, onWishlistToggle, wishlisted = false }: ProductCardProps) {

@@ -5,6 +5,7 @@ import { useRequireAuth } from "@/components/auth/withAuth";
 import { PageHeader } from "@/components/shared/PageHeader";
 import api from "@/lib/axios";
 import { tokenStore } from "@/lib/authToken";
+import { PASSWORD_HINT, PASSWORD_MIN_LENGTH, PASSWORD_TOO_SHORT } from "@/lib/password";
 
 export default function ChangePasswordPage() {
   const { isLoading } = useRequireAuth();
@@ -24,6 +25,12 @@ export default function ChangePasswordPage() {
     setError(null);
     setFieldErrors({});
     setSuccess(false);
+
+    // The one customer password rule (client report #15), the same as registration and reset.
+    if (newPassword.length < PASSWORD_MIN_LENGTH) {
+      setFieldErrors({ password: [PASSWORD_TOO_SHORT] });
+      return;
+    }
 
     if (newPassword !== confirmPassword) {
       setFieldErrors({ password_confirmation: ["Passwords do not match."] });
@@ -89,11 +96,13 @@ export default function ChangePasswordPage() {
               onChange={(e) => setNewPassword(e.target.value)}
               className={INPUT}
               required
-              minLength={8}
+              minLength={PASSWORD_MIN_LENGTH}
               autoComplete="new-password"
             />
-            {fieldErrors.password && (
+            {fieldErrors.password ? (
               <p className="mt-1 text-[11px] text-destructive">{fieldErrors.password[0]}</p>
+            ) : (
+              <p className="mt-1 text-[11px] text-muted-foreground">{PASSWORD_HINT}</p>
             )}
           </div>
 
@@ -105,7 +114,7 @@ export default function ChangePasswordPage() {
               onChange={(e) => setConfirmPassword(e.target.value)}
               className={INPUT}
               required
-              minLength={8}
+              minLength={PASSWORD_MIN_LENGTH}
               autoComplete="new-password"
             />
             {fieldErrors.password_confirmation && (

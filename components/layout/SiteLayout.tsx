@@ -3,12 +3,14 @@ import { UtilityBar } from "./UtilityBar";
 import { NavBar } from "./NavBar";
 import { Footer } from "./Footer";
 import { NicotineWarning } from "./NicotineWarning";
+import { BackToTop } from "./BackToTop";
 
+const PAGE_TOP_ID = "page-top";
 
 export function SiteLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
-     
+    // Focusable (not in the Tab order) so "Back to top" can move keyboard focus to the start of the page.
+    <div id={PAGE_TOP_ID} tabIndex={-1} className="flex min-h-screen flex-col bg-background text-foreground outline-none">
       <NicotineWarning />
       <UtilityBar />
       <NavBar />
@@ -16,6 +18,8 @@ export function SiteLayout({ children }: { children: ReactNode }) {
           first and then push it down (layout shift). */}
       <main className="min-h-svh flex-1">{children}</main>
       <Footer />
+      {/* Every page (client report #27), above the cart bar when it is shown. */}
+      <BackToTop targetId={PAGE_TOP_ID} />
     </div>
   );
 }

@@ -39,6 +39,7 @@ export function MobileAppButton() {
     <Link
       href="/get-our-app"
       onClick={openStoreForDevice}
+      data-avoid-back-to-top
       className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-4 z-40 inline-flex min-h-11 items-center gap-2 rounded-full bg-primary px-4 text-xs font-bold uppercase tracking-[0.08em] text-primary-foreground no-underline shadow-lg md:hidden"
     >
       <Download size={16} aria-hidden="true" /> Get our app

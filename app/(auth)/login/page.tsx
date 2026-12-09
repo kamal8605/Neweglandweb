@@ -147,9 +147,10 @@ export default function LoginPage() {
               <label htmlFor="login-password" className="block text-[12px] font-medium text-foreground">
                 Password
               </label>
-              <a href="mailto:sales@newenglanddistro.com?subject=Password%20reset%20request" className="inline-flex min-h-6 items-center text-[11px] font-medium text-primary hover:text-primary/80 transition-colors">
+              {/* The storefront's own reset page (client reports #14, #16). */}
+              <Link href="/forgot-password" className="inline-flex min-h-6 items-center text-[11px] font-medium text-primary hover:text-primary/80 transition-colors">
                 Forgot password?
-              </a>
+              </Link>
             </div>
             <input id="login-password"
               type="password"

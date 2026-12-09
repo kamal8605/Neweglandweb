@@ -10,6 +10,7 @@ import { PriceGate } from "./PriceGate";
 import { useCanViewSku } from "@/hooks/useCanViewSku";
 import { type Product } from "@/hooks/useProducts";
 import { imageVariant } from "@/lib/imageVariants";
+import { NoImage } from "@/components/shared/NoImage";
 
 export type { Product };
 
@@ -23,18 +24,9 @@ interface ProductTableProps {
   onQtyChange?: (qtyMap: Record<number, number>) => void;
 }
 
+/** No photo: the store's one "no image" picture (client report #19). */
 function ImagePlaceholder({ size = 36 }: { size?: number }) {
-  return (
-    <div
-      style={{
-        width: size,
-        height: size,
-        background:
-          "repeating-linear-gradient(135deg, var(--muted) 0 7px, var(--border) 7px 14px)",
-        flexShrink: 0,
-      }}
-    />
-  );
+  return <NoImage compact size={size} />;
 }
 
 function SkeletonRow({ showBrand, showSku }: { showBrand: boolean; showSku: boolean }) {

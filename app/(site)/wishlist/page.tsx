@@ -8,6 +8,7 @@ import { useRequireAuth } from "@/components/auth/withAuth";
 import { useWishlist, useToggleWishlist } from "@/hooks/useWishlist";
 import { StockDot } from "@/components/shared/StockDot";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { NoImage } from "@/components/shared/NoImage";
 
 function WishlistTable() {
   const { isLoading: authLoading } = useRequireAuth();
@@ -81,13 +82,7 @@ function WishlistTable() {
                       className="object-contain"
                     />
                   ) : (
-                    <div
-                      className="w-full h-full"
-                      style={{
-                        background:
-                          "repeating-linear-gradient(135deg, var(--muted) 0 5px, var(--border) 5px 10px)",
-                      }}
-                    />
+                    <NoImage compact />
                   )}
                 </div>
               </td>

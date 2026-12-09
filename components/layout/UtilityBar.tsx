@@ -1,41 +1,32 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { type FormEvent, useState } from "react";
-import { Heart, Mail, Phone, Search, ShoppingCart, UserRound } from "lucide-react";
+import { Heart, Mail, Phone, ShoppingCart, UserRound } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { useWishlistCount } from "@/hooks/useWishlist";
 import { UserAccountMenu } from "./UserAccountMenu";
 import { Logo } from "./Logo";
 import { GetAppButton } from "./AppDownload";
+import { SearchBox } from "./SearchBox";
+import { formatPhone } from "@/lib/phone";
 import { useSiteConfig } from "@/context/SiteConfigContext";
 
 export function UtilityBar() {
   const { isAuthenticated, user } = useAuth();
   const { itemCount, subtotal } = useCart();
   const wishlistCount = useWishlistCount();
-  const router = useRouter();
-  const [search, setSearch] = useState("");
   const { site } = useSiteConfig();
-  const phoneHref = site.phone ? `tel:${site.phone.replace(/[^+\d]/g, "")}` : undefined;
+  // With its country code (client report #11).
+  const phone = formatPhone(site.phone, site.address);
   const emailHref = site.email ? `mailto:${site.email}` : undefined;
-
-  function handleSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const value = search.trim();
-    if (!value) return;
-    router.push(`/shop?search=${encodeURIComponent(value)}`);
-    setSearch("");
-  }
 
   return (
     <header className="border-b border-border bg-background">
       <div className="border-b border-border bg-muted/60 text-[12px] text-muted-foreground">
         <div className="site-container flex min-h-8 items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-5">
-            {site.phone && <a href={phoneHref} className="inline-flex min-h-9 items-center gap-1.5 no-underline transition-colors hover:text-primary"><Phone size={13} aria-hidden="true" /> {site.phone}</a>}
+            {phone && <a href={phone.href} className="inline-flex min-h-9 items-center gap-1.5 no-underline transition-colors hover:text-primary"><Phone size={13} aria-hidden="true" /> {phone.display}</a>}
             {site.email && <a href={emailHref} className="hidden min-h-9 items-center gap-1.5 truncate no-underline transition-colors hover:text-primary sm:inline-flex"><Mail size={13} aria-hidden="true" /> {site.email}</a>}
           </div>
           {isAuthenticated ? (
@@ -57,11 +48,8 @@ export function UtilityBar() {
           <Logo size={76} loading="eager" />
         </div>
 
-        <form onSubmit={handleSearch} role="search" className="order-3 flex w-full overflow-hidden rounded-lg border border-input bg-background shadow-xs transition-shadow focus-within:border-primary focus-within:ring-[3px] focus-within:ring-ring/30 lg:order-none lg:mx-auto lg:max-w-[680px]">
-          <label htmlFor="site-search" className="sr-only">Search products, brands, or categories</label>
-          <input id="site-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={site.search_placeholder} className="h-11 min-w-0 flex-1 bg-transparent px-4 text-sm text-foreground outline-none placeholder:text-muted-foreground lg:h-12" />
-          <button type="submit" className="flex w-12 items-center justify-center bg-primary text-primary-foreground transition-colors hover:bg-primary/90 focus:outline-none focus-visible:bg-primary/90 lg:w-14" aria-label="Search"><Search size={20} /></button>
-        </form>
+        {/* Live suggestions while typing (client report #7). */}
+        <SearchBox idSuffix="header" className="order-3 w-full lg:order-none lg:mx-auto lg:max-w-[680px]" />
 
         <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
           <GetAppButton />

@@ -46,7 +46,9 @@ export interface ProductsResponse {
 
 export interface ProductsParams {
   category_id?: number | string;
-  brand_id?: number | string;
+  sub_category_id?: number;
+  /** One brand, or several (products of any of them). */
+  brand_id?: number | string | number[];
   in_stock?: boolean;
   search?: string;
   sort?: "name_asc" | "price_asc" | "price_desc" | "newest";
@@ -61,7 +63,7 @@ function toNum(v: unknown): number | null {
   return isNaN(n) ? null : n;
 }
 
-function normalizeProduct(p: Product): Product {
+export function normalizeProduct(p: Product): Product {
   return {
     ...p,
     current_price: toNum(p.current_price),
@@ -81,6 +83,12 @@ export function useProducts(params: ProductsParams = {}, { enabled = true }: { e
           params: {
             ...params,
             ids: params.ids?.length ? params.ids.join(",") : undefined,
+            // Several brands go as one sorted comma list, so the same choice is always the same request.
+            brand_id: Array.isArray(params.brand_id)
+              ? params.brand_id.length
+                ? [...params.brand_id].sort((a, b) => a - b).join(",")
+                : undefined
+              : params.brand_id,
             in_stock: params.in_stock ? true : undefined,
           },
         })

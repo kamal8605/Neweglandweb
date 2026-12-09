@@ -9,6 +9,7 @@ import { PriceGate } from "./PriceGate";
 import { useCanViewSku } from "@/hooks/useCanViewSku";
 import { type Product } from "@/hooks/useProducts";
 import { imageVariant } from "@/lib/imageVariants";
+import { NoImage } from "@/components/shared/NoImage";
 
 interface ProductGridProps {
   products: Product[];
@@ -32,15 +33,9 @@ function SkeletonCard() {
   );
 }
 
+/** No photo: the store's one "no image" picture (client report #19). */
 function ImagePlaceholder() {
-  return (
-    <div
-      className="w-full h-full"
-      style={{
-        background: "repeating-linear-gradient(135deg, var(--muted) 0 10px, var(--border) 10px 20px)",
-      }}
-    />
-  );
+  return <NoImage />;
 }
 
 export function ProductGrid({
